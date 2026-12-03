@@ -56,27 +56,33 @@ jobs:
           restore-keys: |
             dependency-check-${{ runner.os }}-
 
-      - name: Check dependencies for vulnerabilities
-        id: dependency_check
+      # 1) Atualiza a base da NVD. Falha aqui reprova o job e nao grava cache.
+      - name: Update dependency-check NVD data
+        id: nvd-update
         run: |
           chmod +x gradlew
           if [ -z "$NVD_API_KEY" ]; then unset NVD_API_KEY; fi
-          ./gradlew dependencyCheckAnalyze
+          ./gradlew dependencyCheckUpdate
         env:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
 
-      # Salva a base mesmo quando o gate falha (CVSS >= 7), para nao baixar a NVD inteira de
-      # novo. So grava na branch padrao: caches de PR nao sao visiveis para outros PRs.
+      # 2) Grava o cache so depois de uma atualizacao completa, sem hit exato, e so na branch
+      #    padrao (push na main / schedule): caches de PR nao sao visiveis para outros PRs e a
+      #    chave semanal e imutavel, entao uma base incompleta nunca pode ocupa-la.
       - name: Save dependency-check NVD data
         if: >-
-          ${{ always()
-          && github.event_name != 'pull_request'
+          ${{ steps.nvd-update.outcome == 'success'
           && steps.nvd_cache.outputs.cache-hit != 'true'
-          && (steps.dependency_check.outcome == 'success' || steps.dependency_check.outcome == 'failure') }}
+          && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/dependency-check-data
           key: dependency-check-${{ runner.os }}-${{ steps.dc_week.outputs.week }}
+
+      # 3) Gate CVSS >= 7 sobre a base ja atualizada (sem nova atualizacao).
+      - name: Check dependencies for vulnerabilities
+        id: dependency_check
+        run: ./gradlew dependencyCheckAnalyze -PnvdAutoUpdate=false
 
       - name: Upload dependency vulnerability report
         if: ${{ always() && steps.dependency_check.outcome != 'skipped' }}

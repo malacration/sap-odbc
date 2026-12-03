@@ -30,6 +30,9 @@ dependencyCheck {
 	skipTestGroups = false
 	formats = listOf("HTML", "JSON")
 	System.getenv("NVD_API_KEY")?.takeIf { it.isNotBlank() }?.let { nvd.apiKey = it }
+	// No CI a base e atualizada em um passo proprio (dependencyCheckUpdate) e a analise roda com
+	// -PnvdAutoUpdate=false, para o cache so ser salvo apos uma atualizacao completa.
+	providers.gradleProperty("nvdAutoUpdate").orNull?.let { autoUpdate = it.toBoolean() }
 }
 
 dependencies {
