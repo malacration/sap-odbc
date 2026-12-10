@@ -3,6 +3,9 @@ name: Teste e Relatorio de cobertura
 on:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   teste:
     runs-on: ubuntu-latest
